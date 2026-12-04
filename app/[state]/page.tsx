@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { Metadata } from "next";
 import {
   getStateByCode,
-  getDripLocationsByState, getDripLocations,
+  getDripLocationsByState, getDripLocations, getLocationsByState,
 } from "@/lib/data";
 import {
   BRAND_NAME, PHONE_NUMBER, PHONE_TEL, SITE_URL, NICHE, NICHE_PLURAL,
@@ -14,7 +14,7 @@ import HubTemplate from "@/components/HubTemplate";
 import { getAuthorityHub } from "@/lib/hubs";
 import { tokens } from "@/lib/tokens";
 
-export const revalidate = 300; // 5 minutes cache
+export const revalidate = 604800; // 7 days edge cache
 export const dynamicParams = true;
 
 const HUB_ALIASES: Record<string, string> = {
@@ -40,10 +40,6 @@ interface Props {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { state } = await params;
 
-  if (state === "&" || state === "$" || state.includes("{") || state.includes("}")) {
-    permanentRedirect("/");
-  }
-
   // Handle Hub Aliases
   const targetSlug = HUB_ALIASES[state] || state;
   const hub = getAuthorityHub(targetSlug);
@@ -68,7 +64,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     getDripLocationsByState(stateCode),
   ]);
 
-  if (!stateRow || drippedLocations.length === 0) return { title: "Not Found" };
+  if (!stateRow) return { title: "Not Found" };
   const canonicalUrl = `${SITE_URL}/${stateCode.toLowerCase()}`;
   return {
     title: `${NICHE} in ${stateRow.state_name} | ${BRAND_NAME}`,
@@ -80,11 +76,6 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function StateOrHubPage({ params }: Props) {
   const { state } = await params;
-
-  // Guard against crawler artifacts (e.g. /&, /$, /{state})
-  if (state === "&" || state === "$" || state.includes("{") || state.includes("}")) {
-    permanentRedirect("/");
-  }
 
   // 1. Check if Hub Alias -> 301 Redirect to canonical spec slug
   if (HUB_ALIASES[state]) {
@@ -104,14 +95,12 @@ export default async function StateOrHubPage({ params }: Props) {
     getStateByCode(stateCode),
     getDripLocationsByState(stateCode),
   ]);
-
-  // STRICT ROUTE 3 BOUNDARY ENFORCEMENT:
-  // Non-dripped states (e.g. /ny, /tx, /il, /pa) MUST return HTTP 404
-  if (!stateRow || drippedLocations.length === 0) {
+  if (!stateRow) {
     notFound();
   }
 
-  const displayLocations = drippedLocations;
+  const allStateLocations = await getLocationsByState(stateCode);
+  const displayLocations = drippedLocations.length > 0 ? drippedLocations : allStateLocations.slice(0, 10);
   const t = (tokens as Record<string, any>)[ACTIVE_CONCEPT] || tokens.dispatch;
 
   const stateJsonLd = {

@@ -12,7 +12,7 @@ import {
 import Footer from "@/components/Footer";
 import { tokens } from "@/lib/tokens";
 
-export const revalidate = 300; // 5 minutes edge revalidation
+export const revalidate = 604800; // 7 days edge cache
 export const dynamicParams = true;
 
 interface Props {
@@ -35,13 +35,14 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     }
     return { title: "Not Found" };
   }
-  const allowed = await isLocationAllowed(stateCode, place);
-  if (!allowed) return { title: "Not Found" };
 
+
+  const isAllowed = await isLocationAllowed(stateCode, loc.place_slug);
   const canonicalUrl = `${SITE_URL}/${stateCode.toLowerCase()}/${loc.place_slug}`;
   return {
     title: `${NICHE_PLURAL} in ${loc.place_name}, ${stateCode} | ${BRAND_NAME}`,
     description: `Find licensed ${NICHE_PLURAL.toLowerCase()} in ${loc.place_name}, ${loc.state_name}. 24/7 service available. Call ${PHONE_NUMBER}.`,
+    robots: isAllowed ? { index: true, follow: true } : { index: false, follow: true },
     alternates: { canonical: canonicalUrl },
     openGraph: { url: canonicalUrl },
   };
@@ -64,8 +65,7 @@ export default async function CityPage({ params }: Props) {
     notFound();
   }
 
-  const allowed = await isLocationAllowed(stateCode, place);
-  if (!allowed) notFound();
+
 
   const services = await getServicesByLocationTier(loc.tier);
   const t = (tokens as Record<string, any>)[ACTIVE_CONCEPT] || tokens.dispatch;
